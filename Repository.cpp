@@ -131,6 +131,18 @@ void Repository::add(const std::string& path,
     std::cout << "File staged: " << path << std::endl;
 }
 
+void Repository::addAll(const Snapshot& workspace,
+                        const std::string& currentDirectory)
+{
+    if (!initialized)
+    {
+        std::cout << "Error: repository not initialized.\n";
+        return;
+    }
+    staging.addAll(workspace, committedFiles, currentDirectory);
+    std::cout << "Files staged.\n";
+}
+
 // ---------------- Reset ----------------
 
 void Repository::reset(const std::string& path)
@@ -211,14 +223,11 @@ bool Repository::commit(const std::string& message,
     Snapshot newSnapshot = staging.getSnapshot();
      std::time_t now = std::time(nullptr);
 
-std::tm* localTime = std::localtime(&now);
-
 std::stringstream dateStream;
-
-dateStream << std::put_time(
-    localTime,
-    "%Y-%m-%d %H:%M:%S"
-);
+    if (const std::tm* localTime = std::localtime(&now))
+        dateStream << std::put_time(localTime, "%Y-%m-%d %H:%M:%S");
+    else
+        dateStream << "unknown";
 
     std::string currentDate = date.empty() ? dateStream.str() : date;
     Commit newCommit(
@@ -248,7 +257,7 @@ dateStream << std::put_time(
     committedFiles = newSnapshot;
     staging.resetAll(committedFiles);
 
-    std::cout << "[" << currentBranch
+    std::cout << "[" << (detachedHEAD ? "HEAD" : currentBranch)
               << " " << nextCommitID
               << "] " << message << std::endl;
 
