@@ -16,6 +16,7 @@ public:
 
     string getName() const;
     vector<string> getLines() const;
+    void setLines(const vector<string>& newLines);
 
     void overwrite(const string& text);
     void append(const string& text);

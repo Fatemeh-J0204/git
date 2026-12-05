@@ -1,6 +1,63 @@
 #include "FileSystem.h"
 #include <iostream>
 #include <algorithm>
+#include <sstream>
+
+static void collectSnapshot(const Directory& dir, const string& prefix,
+                            map<string, vector<string>>& out) {
+    for (const File& f : dir.getFiles()) out[prefix.empty() ? f.getName() : prefix + "/" + f.getName()] = f.getLines();
+    for (const Directory& child : dir.getSubdirectories()) collectSnapshot(child, prefix.empty() ? child.getName() : prefix + "/" + child.getName(), out);
+}
+
+map<string, vector<string>> FileSystem::snapshot() const { map<string, vector<string>> out; collectSnapshot(root, "", out); return out; }
+vector<string> FileSystem::currentPathParts() const { return currentPath; }
+vector<string> FileSystem::pathParts(const string& path) const {
+    vector<string> parts = path.empty() || path[0] == '/' ? vector<string>() : currentPath;
+    stringstream ss(path); string part;
+    while (getline(ss, part, '/')) {
+        if (part.empty() || part == ".") continue;
+        if (part == "..") { if (!parts.empty()) parts.pop_back(); }
+        else parts.push_back(part);
+    }
+    return parts;
+}
+
+bool FileSystem::applySnapshot(const map<string, vector<string>>& files,
+                              const vector<string>& trackedPaths) {
+    auto locate = [&](const vector<string>& parts, Directory*& parent, string& name) -> File* {
+        if (parts.empty()) return nullptr;
+        parent = &root;
+        for (size_t i = 0; i + 1 < parts.size(); ++i) { parent = parent->findSubdirectory(parts[i]); if (!parent) return nullptr; }
+        name = parts.back();
+        for (File& f : parent->getFiles()) if (f.getName() == name) return &f;
+        return nullptr;
+    };
+    for (const string& path : trackedPaths) {
+        vector<string> parts = pathParts(path); Directory* parent = nullptr; string name;
+        File* f = locate(parts, parent, name); if (!parent) continue;
+        auto it = files.find(path);
+        if (it == files.end()) parent->removeFile(name);
+        else if (f) f->setLines(it->second);
+    }
+    for (const auto& entry : files) {
+        vector<string> parts = pathParts(entry.first); Directory* parent = nullptr; string name;
+        File* f = locate(parts, parent, name);
+        if (f) { f->setLines(entry.second); continue; }
+        if (!parent) {
+            parent = &root;
+            for (size_t i = 0; i + 1 < parts.size(); ++i) {
+                Directory* child = parent->findSubdirectory(parts[i]);
+                if (!child) { if (parent->hasFile(parts[i])) return false; parent->addSubdirectory(Directory(parts[i])); child = parent->findSubdirectory(parts[i]); }
+                parent = child;
+            }
+            if (parts.empty()) return false;
+            name = parts.back();
+        }
+        if (parent->hasSubdirectory(name)) return false;
+        File newFile(name); newFile.setLines(entry.second); parent->addFile(newFile);
+    }
+    return true;
+}
 
 FileSystem::FileSystem() : root("/") {
     currentPath.clear();

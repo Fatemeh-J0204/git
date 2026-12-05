@@ -28,6 +28,9 @@ public:
 
     vector<File>& getFiles();
     vector<Directory>& getSubdirectories();
+    const vector<File>& getFiles() const;
+    const vector<Directory>& getSubdirectories() const;
+    bool removeFile(const string& fileName);
 };
 
 #endif

@@ -50,3 +50,9 @@ vector<File>& Directory::getFiles() {
 vector<Directory>& Directory::getSubdirectories() {
     return subdirectories;
 }
+const vector<File>& Directory::getFiles() const { return files; }
+const vector<Directory>& Directory::getSubdirectories() const { return subdirectories; }
+bool Directory::removeFile(const string& fileName) {
+    for (auto it = files.begin(); it != files.end(); ++it) if (it->getName() == fileName) { files.erase(it); return true; }
+    return false;
+}

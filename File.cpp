@@ -9,6 +9,7 @@ string File::getName() const {
 vector<string> File::getLines() const {
     return lines;
 }
+void File::setLines(const vector<string>& newLines) { lines = newLines; }
 void File::overwrite(const string& text) {
     lines.clear();
     lines.push_back(text);
