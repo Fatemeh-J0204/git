@@ -2,9 +2,9 @@
 #define FILESYSTEM_H
 
 #include "Directory.h"
+#include "Commit.h"
 #include <string>
 #include <vector>
-#include <map>
 
 using namespace std;
 
@@ -29,8 +29,8 @@ public:
     bool echo(const string& text, const string& fileName, bool append);
     bool cat(const string& fileName) const;
     bool rm(const string& fileName);
-    map<string, vector<string>> snapshot() const;
-    bool applySnapshot(const map<string, vector<string>>& snapshot,
+    vector<FileSnapshot> snapshot() const;
+    bool applySnapshot(const vector<FileSnapshot>& snapshot,
                        const vector<string>& trackedPaths);
     vector<string> pathParts(const string& path) const;
     vector<string> currentPathParts() const;

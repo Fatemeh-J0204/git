@@ -280,14 +280,17 @@ void Repository::showBranches() const
         return;
     }
 
-    for (int i = 0; i < (int)branches.size(); i++)
+    std::vector<std::string> names;
+    for (const Branch& branch : branches) names.push_back(branch.name);
+    std::sort(names.begin(), names.end());
+    for (const std::string& name : names)
     {
-        if (branches[i].name == currentBranch)
+        if (!detachedHEAD && name == currentBranch)
             std::cout << "* ";
         else
             std::cout << "  ";
 
-        std::cout << branches[i].name << std::endl;
+        std::cout << name << std::endl;
     }
 }
 
@@ -299,7 +302,16 @@ void Repository::createBranch(const std::string& branchName)
         return;
     }
 
-    if (branchName.empty())
+    bool validName = !branchName.empty();
+    bool numericOnly = validName;
+    for (unsigned char c : branchName)
+    {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'))
+            validName = false;
+        if (c < '0' || c > '9') numericOnly = false;
+    }
+    if (!validName || numericOnly)
     {
         std::cout << "Error: invalid branch name.\n";
         return;
@@ -445,90 +457,38 @@ else
               << currentBranch << std::endl;
 }
 
-    bool hasStaged = false;
-    bool hasUnstaged = false;
-    bool hasUntracked = false;
-
-    // بررسی فایل‌های Staging
+    bool hasStaged = false, hasUnstaged = false, hasUntracked = false;
     const Snapshot& staged = staging.getSnapshot();
-
-    for (int i = 0; i < (int)staged.size(); i++)
-    {
-        int committedIndex = -1;
-
-        for (int j = 0; j < (int)committedFiles.size(); j++)
-        {
-            if (staged[i].path == committedFiles[j].path)
-            {
-                committedIndex = j;
-                break;
-            }
+    std::vector<std::string> paths;
+    auto addPaths = [&](const Snapshot& snapshot) {
+        for (const FileSnapshot& file : snapshot) {
+            if (std::find(paths.begin(), paths.end(), file.path) == paths.end())
+                paths.push_back(file.path);
         }
-
-        if (committedIndex == -1)
-        {
-            std::cout << "New file staged: "
-                      << staged[i].path << std::endl;
-
+    };
+    addPaths(committedFiles); addPaths(staged); addPaths(workspace);
+    auto lookup = [](const Snapshot& snapshot, const std::string& path) -> const FileSnapshot* {
+        for (const FileSnapshot& file : snapshot) if (file.path == path) return &file;
+        return nullptr;
+    };
+    for (const std::string& path : paths) {
+        const FileSnapshot* committed = lookup(committedFiles, path);
+        const FileSnapshot* stagedFile = lookup(staged, path);
+        const FileSnapshot* workFile = lookup(workspace, path);
+        bool stagedChanged = (committed == nullptr) != (stagedFile == nullptr) ||
+            (committed && stagedFile && committed->content != stagedFile->content);
+        bool unstagedChanged = (stagedFile == nullptr) != (workFile == nullptr) ||
+            (stagedFile && workFile && stagedFile->content != workFile->content);
+        if (stagedChanged) {
+            std::cout << (stagedFile ? (committed ? "Modified file staged: " : "New file staged: ") : "Deleted file staged: ") << path << '\n';
             hasStaged = true;
         }
-        else if (staged[i].content !=
-                 committedFiles[committedIndex].content)
-        {
-            std::cout << "Modified file staged: "
-                      << staged[i].path << std::endl;
-
-            hasStaged = true;
-        }
-    }
-
-    // بررسی فایل‌های Workspace
-    for (int i = 0; i < (int)workspace.size(); i++)
-    {
-        int committedIndex = -1;
-        int stagedIndex = -1;
-
-        for (int j = 0; j < (int)committedFiles.size(); j++)
-        {
-            if (workspace[i].path == committedFiles[j].path)
-            {
-                committedIndex = j;
-                break;
-            }
-        }
-
-        for (int j = 0; j < (int)staged.size(); j++)
-        {
-            if (workspace[i].path == staged[j].path)
-            {
-                stagedIndex = j;
-                break;
-            }
-        }
-
-        // فایل جدید و هنوز Staged نشده
-        if (committedIndex == -1 && stagedIndex == -1)
-        {
-            std::cout << "Untracked file: "
-                      << workspace[i].path << std::endl;
-
-            hasUntracked = true;
-        }
-
-        // فایل تغییر کرده اما تغییرات وارد Staging نشده
-        else if (committedIndex != -1)
-        {
-            if (workspace[i].content !=
-                committedFiles[committedIndex].content)
-            {
-                if (stagedIndex == -1 ||
-                    workspace[i].content != staged[stagedIndex].content)
-                {
-                    std::cout << "Modified but not staged: "
-                              << workspace[i].path << std::endl;
-
-                    hasUnstaged = true;
-                }
+        if (unstagedChanged) {
+            if (!committed && !stagedFile && workFile) {
+                std::cout << "Untracked file: " << path << '\n'; hasUntracked = true;
+            } else {
+                std::cout << (workFile ? "Modified but not staged: " : "Deleted but not staged: ") << path << '\n';
+                hasUnstaged = true;
             }
         }
     }
@@ -593,6 +553,12 @@ bool Repository::checkout(const std::string& target,
     int branchIndex = findBranch(target);
 
     bool targetIsBranch = (branchIndex != -1);
+
+    if (targetIsBranch && !detachedHEAD && target == currentBranch)
+    {
+        std::cout << "Already on '" << target << "'.\n";
+        return true;
+    }
 
     if (targetIsBranch)
     {

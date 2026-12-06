@@ -47,16 +47,19 @@ int main() {
                     repoRoot = fs.currentPathParts(); initialized = true; repo.init();
                 } else {
                     if (!initialized) throw runtime_error("repository not initialized");
-                    auto absSnapshot = fs.snapshot(); Snapshot ws;
+                    vector<string> cwd = fs.currentPathParts();
+                    if (cwd.size() < repoRoot.size() || !equal(repoRoot.begin(), repoRoot.end(), cwd.begin()))
+                        throw runtime_error("current directory is outside repository");
+                    Snapshot absSnapshot = fs.snapshot(); Snapshot ws;
                     string prefix = joinPath(repoRoot); if (!prefix.empty()) prefix += "/";
                     for (const auto& e : absSnapshot) {
-                        if (!prefix.empty() && e.first.compare(0, prefix.size(), prefix) != 0) continue;
-                        string rel = prefix.empty() ? e.first : e.first.substr(prefix.size());
-                        ws.push_back(FileSnapshot{rel, e.second});
+                        if (!prefix.empty() && e.path.compare(0, prefix.size(), prefix) != 0) continue;
+                        string rel = prefix.empty() ? e.path : e.path.substr(prefix.size());
+                        ws.push_back(FileSnapshot{rel, e.content});
                     }
                     if (sub == "add") {
                         string name, extra; if (!(in >> name) || (in >> extra)) throw runtime_error("invalid arguments");
-                        if (name == ".") { vector<string> cwd = fs.currentPathParts(); repo.addAll(ws, joinPath(vector<string>(cwd.begin() + repoRoot.size(), cwd.end()))); }
+                        if (name == ".") { repo.addAll(ws, joinPath(vector<string>(cwd.begin() + repoRoot.size(), cwd.end()))); }
                         else {
                             vector<string> parts = fs.pathParts(name); string absolute = joinPath(parts);
                             if (parts.size() < repoRoot.size() || !equal(repoRoot.begin(), repoRoot.end(), parts.begin())) throw runtime_error("path outside repository");
@@ -79,9 +82,9 @@ int main() {
                         repo.commit(msg, "");
                     }
                     else if (sub == "branch") { string arg, x; if (!(in >> arg)) repo.showBranches(); else if (arg == "-d") { string name; if (!(in >> name) || (in >> x)) throw runtime_error("invalid arguments"); repo.deleteBranch(name); } else { if (in >> x) throw runtime_error("extra arguments"); repo.createBranch(arg); } }
-                    else if (sub == "checkout") { string target, x; if (!(in >> target) || (in >> x)) throw runtime_error("invalid arguments"); Snapshot before = repo.getCommittedFiles(); if (repo.checkout(target, ws)) { map<string, vector<string>> files; for (const auto& f : ws) files[f.path] = f.content; vector<string> tracked; for (const auto& f : before) tracked.push_back(f.path); if (!fs.applySnapshot(files, tracked)) throw runtime_error("could not update workspace"); } }
+                    else if (sub == "checkout") { string target, x; if (!(in >> target) || (in >> x)) throw runtime_error("invalid arguments"); Snapshot before = repo.getCommittedFiles(); if (repo.checkout(target, ws)) { vector<string> tracked; for (const auto& f : before) tracked.push_back(f.path); if (!fs.applySnapshot(ws, tracked)) throw runtime_error("could not update workspace"); } }
                     else if (sub == "diff") { string p, x; if (!(in >> p) || (in >> x)) throw runtime_error("invalid arguments"); repo.diff(p, ws); }
-                    else if (sub == "merge") { string b, x; if (!(in >> b) || (in >> x)) throw runtime_error("invalid arguments"); Snapshot before = repo.getCommittedFiles(); if (repo.merge(b, ws)) { map<string, vector<string>> files; for (const auto& f : ws) files[f.path] = f.content; vector<string> tracked; for (const auto& f : before) tracked.push_back(f.path); if (!fs.applySnapshot(files, tracked)) throw runtime_error("could not update workspace"); } }
+                    else if (sub == "merge") { string b, x; if (!(in >> b) || (in >> x)) throw runtime_error("invalid arguments"); Snapshot before = repo.getCommittedFiles(); if (repo.merge(b, ws)) { vector<string> tracked; for (const auto& f : before) tracked.push_back(f.path); if (!fs.applySnapshot(ws, tracked)) throw runtime_error("could not update workspace"); } }
                     else throw runtime_error("unknown git command");
                 }
             } else throw runtime_error("unknown command");
