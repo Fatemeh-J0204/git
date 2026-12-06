@@ -23,7 +23,8 @@ vector<string> FileSystem::pathParts(const string& path) const {
 }
 
 bool FileSystem::applySnapshot(const Snapshot& files,
-                              const vector<string>& trackedPaths) {
+                              const vector<string>& trackedPaths,
+                              const vector<string>& basePath) {
     auto repoRelativeParts = [](const string& path) {
         vector<string> parts; stringstream ss(path); string part;
         while (getline(ss, part, '/')) if (!part.empty()) parts.push_back(part);
@@ -32,6 +33,7 @@ bool FileSystem::applySnapshot(const Snapshot& files,
     auto locate = [&](const vector<string>& parts, Directory*& parent, string& name) -> File* {
         if (parts.empty()) return nullptr;
         parent = &root;
+        for (const string& part : basePath) { parent = parent->findSubdirectory(part); if (!parent) return nullptr; }
         for (size_t i = 0; i + 1 < parts.size(); ++i) { parent = parent->findSubdirectory(parts[i]); if (!parent) return nullptr; }
         name = parts.back();
         for (File& f : parent->getFiles()) if (f.getName() == name) return &f;
@@ -51,6 +53,7 @@ bool FileSystem::applySnapshot(const Snapshot& files,
         if (f) { f->setLines(entry.content); continue; }
         if (!parent) {
             parent = &root;
+            for (const string& part : basePath) { parent = parent->findSubdirectory(part); if (!parent) return false; }
             for (size_t i = 0; i + 1 < parts.size(); ++i) {
                 Directory* child = parent->findSubdirectory(parts[i]);
                 if (!child) { if (parent->hasFile(parts[i])) return false; parent->addSubdirectory(Directory(parts[i])); child = parent->findSubdirectory(parts[i]); }

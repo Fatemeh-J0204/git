@@ -31,7 +31,8 @@ public:
     bool rm(const string& fileName);
     vector<FileSnapshot> snapshot() const;
     bool applySnapshot(const vector<FileSnapshot>& snapshot,
-                       const vector<string>& trackedPaths);
+                       const vector<string>& trackedPaths,
+                       const vector<string>& basePath);
     vector<string> pathParts(const string& path) const;
     vector<string> currentPathParts() const;
 };
